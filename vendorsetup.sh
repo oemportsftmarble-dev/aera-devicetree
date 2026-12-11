@@ -19,7 +19,6 @@
 #
 
 #set -o xtrace
-export LC_ALL="C.UTF-8
 FDEVICE="marble"
 
 aera_get_target_device() {
@@ -37,8 +36,9 @@ fi
 
 if [ "$AERA_BUILD_DEVICE" = "$FDEVICE" ]; then
 	echo "Detected build device: $AERA_BUILD_DEVICE"
+	export LC_ALL="C.UTF-8"
 
-# AERA device build settings
+	# AERA device build settings
 	export AERA_BUILD_STATUS=Unofficial
 	export AERA_BUILD_TYPE=Beta
 
@@ -76,4 +76,3 @@ if [ "$AERA_BUILD_DEVICE" = "$FDEVICE" ]; then
 else
 	echo "I: vendorsetup.sh skipped; device mismatch or environment issue."
 fi
-
