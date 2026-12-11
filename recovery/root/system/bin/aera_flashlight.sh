@@ -1,15 +1,14 @@
 #!/system/bin/sh
 
-# TODO: Add torch_3 node to actually show max_brightness as torch_0 alone is not enough
-
 DIR="/tmp/flashlight"
 STATE_FILE="$DIR/brightness"
 MAX_FILE="$DIR/max_brightness"
 
 TORCH_MA=40
+LAST=0
 
 set_torch() {
-    for node in /sys/class/leds/led:torch_0/brightness; do
+    for node in /sys/class/leds/led:torch_0/brightness /sys/class/leds/led:torch_3/brightness; do
         [ -e "$node" ] && echo "$1" > "$node" 2>/dev/null
     done
 }
@@ -20,21 +19,9 @@ set_switch() {
     done
 }
 
-rm -rf "$DIR"
-mkdir -p "$DIR"
-
-echo 1 > "$MAX_FILE"
-echo 0 > "$STATE_FILE"
-chmod 666 "$MAX_FILE" "$STATE_FILE"
-
-set_switch 0
-set_torch 0
-
-LAST=0
-
-while true; do
+apply_state() {
     STATE=""
-    IFS= read -r STATE < "$STATE_FILE"
+    IFS= read -r STATE < "$STATE_FILE" 2>/dev/null
 
     case "$STATE" in
         1|[1-9]*)
@@ -52,5 +39,33 @@ while true; do
             fi
             ;;
     esac
-    sleep 0.1
+}
+
+# Handle event callbacks from inotifyd: aera_flashlight.sh --event <events> <dir> <file>
+if [ "$1" = "--event" ]; then
+    [ -f "$DIR/.last" ] && IFS= read -r LAST < "$DIR/.last" 2>/dev/null
+    apply_state
+    echo "$LAST" > "$DIR/.last"
+    exit 0
+fi
+
+rm -rf "$DIR"
+mkdir -p "$DIR"
+
+echo 1 > "$MAX_FILE"
+echo 0 > "$STATE_FILE"
+echo 0 > "$DIR/.last"
+chmod 666 "$MAX_FILE" "$STATE_FILE"
+
+set_switch 0
+set_torch 0
+
+if command -v inotifyd >/dev/null 2>&1; then
+    exec inotifyd "$0 --event" "$STATE_FILE:w"
+fi
+
+# Fallback if inotifyd is absent
+while true; do
+    apply_state
+    sleep 1
 done

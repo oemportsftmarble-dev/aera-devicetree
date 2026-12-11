@@ -576,7 +576,7 @@ int RunPlayer(const char* fifo) {
     attributes.direction = 1;
     SetPalPcmConfig(&attributes.input);
     SetPalPcmConfig(&attributes.output);
-    speaker.id = 3;
+    speaker.id = 2;
     SetPalPcmConfig(&speaker.config);
     if (api.stream_open(&attributes, 1, &speaker, 0, nullptr, nullptr, 0,
                         &stream) != 0 ||

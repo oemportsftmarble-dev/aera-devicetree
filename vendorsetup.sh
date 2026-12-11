@@ -19,6 +19,7 @@
 #
 
 #set -o xtrace
+export LC_ALL="C.UTF-8
 FDEVICE="marble"
 
 aera_get_target_device() {
