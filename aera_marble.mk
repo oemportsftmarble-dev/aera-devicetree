@@ -101,6 +101,13 @@ AERA_FL_PATH1 := /tmp/flashlight
 # Set to 1 to block operations after flashing a ROM i.e. formatting data, flashing other zips etc.
 AERA_BLOCK_OPERATIONS_AFTER_ROM_FLASH := 1
 
+# Only ship root modules for 5.10 GKI
+AERA_ROOT_MODULE_KERNELS := 5.10
+
+# Non-init_boot device: patch boot ramdisk directly for KernelSU / Magisk
+AERA_ROOT_PATCH_BOOT_IMAGE := 1
+AERA_HAS_INIT_BOOT := 0
+
 # Set to 1 to include WLAN features
 AERA_ENABLE_WLAN := 1
 
