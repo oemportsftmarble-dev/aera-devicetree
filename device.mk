@@ -29,3 +29,7 @@ PRODUCT_PACKAGES += \
     aera-alsactl \
     aera-audio-bridge \
     aera-audio-hal
+
+ifeq ($(AERA_ENABLE_MOBILE_DATA),1)
+    PRODUCT_PACKAGES += aera-cellular-provider
+endif

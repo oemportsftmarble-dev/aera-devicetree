@@ -26,6 +26,7 @@
 # ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import /init.recovery.wifi.rc
+import /init.recovery.cellular.rc
 
 on early-init
     wait /sys/fs/selinux/enforce

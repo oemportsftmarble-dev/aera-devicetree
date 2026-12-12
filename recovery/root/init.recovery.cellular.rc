@@ -1,0 +1,14 @@
+# Qualcomm cellular data provider for the AERA mobile data UI.
+# The provider only opens its control socket here; the modem stays offline
+# until the user (or opt-in auto-connect) requests a connection.
+service aera-marble-cellular /system/bin/aera-cellular-provider
+    class main
+    disabled
+    oneshot
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    stdio_to_kmsg
+
+on property:twrp.modules.loaded=true
+    start aera-marble-cellular
