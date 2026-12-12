@@ -399,7 +399,6 @@ step_expose_audio_config() {
                 cp -n "${src}" "${audio_config_stage}/sku_${sku}/${base_name}" 2>/dev/null
             done
         done
-    fi
         log_message i "audio tables staged for ukee marble taro"
     else
         log_message w "no sku_ukee audio tables"
@@ -644,7 +643,7 @@ step_start_agm() {
         start_agm_fallback
     fi
 
-    start_init_service aera-agm-service optional
+    start_init_service agm-service optional
     setprop sys.aera.audio.ready 1
 }
 
