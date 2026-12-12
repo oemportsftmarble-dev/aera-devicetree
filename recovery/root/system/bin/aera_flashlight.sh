@@ -41,8 +41,10 @@ apply_state() {
     esac
 }
 
-# Handle event callbacks from inotifyd: aera_flashlight.sh --event <events> <dir> <file>
-if [ "$1" = "--event" ]; then
+# Handle event callbacks from inotifyd, which runs PROG as a bare path with
+# arguments: aera_flashlight.sh <events> <file>. A string such as
+# "$0 --event" would be treated as a single, nonexistent program name.
+if [ "$#" -ge 2 ] && [ "${2%%:*}" = "$STATE_FILE" ]; then
     [ -f "$DIR/.last" ] && IFS= read -r LAST < "$DIR/.last" 2>/dev/null
     apply_state
     echo "$LAST" > "$DIR/.last"
@@ -61,7 +63,7 @@ set_switch 0
 set_torch 0
 
 if command -v inotifyd >/dev/null 2>&1; then
-    exec inotifyd "$0 --event" "$STATE_FILE:w"
+    exec inotifyd "$0" "$STATE_FILE:w"
 fi
 
 # Fallback if inotifyd is absent
