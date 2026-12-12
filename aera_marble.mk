@@ -111,5 +111,6 @@ AERA_HAS_INIT_BOOT := 0
 # Set to 1 to include WLAN features
 AERA_ENABLE_WLAN := 1
 
-# Default timezone
-AERA_DEFAULT_TIMEZONE := GMT9;BST,M3.5.0,M10.5.0
+# Default timezone (POSIX TZ: the offset sign is inverted, so UTC+9 is "-9";
+# Japan has no DST)
+AERA_DEFAULT_TIMEZONE := JST-9
