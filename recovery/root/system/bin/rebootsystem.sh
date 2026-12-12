@@ -33,7 +33,15 @@ umount /sdcard
 umount -l /sdcard
 
 LOGMSG "Cleaning up temporary folders/files in /data before the initial Android boot..."
-rm -rf /data/*
+# Keep /data/media: after a format, users often copy ROM zips or other files
+# to internal storage before rebooting, and those must survive this cleanup.
+for entry in /data/*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    case "$entry" in
+        /data/media) LOGMSG "Keeping $entry (internal storage)" ;;
+        *) rm -rf "$entry" ;;
+    esac
+done
 
 LOGMSG "Removing the post-format marker..."
 rm -f "$MARKER"
