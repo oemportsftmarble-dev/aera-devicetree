@@ -404,6 +404,17 @@ step_expose_audio_config() {
         log_message w "no sku_ukee audio tables"
     fi
 
+    # PAL reads its mixer paths and resource manager tables from
+    # /vendor/etc/audio/sku_${ro.boot.product.vendor.sku}, falling back to
+    # /vendor/etc where they do not exist. The stock vendor init sets the
+    # property from ro.vendor.qti.soc_name. Recovery does not run that init.
+    if [ -z "$(getprop ro.boot.product.vendor.sku)" ]; then
+        vendor_sku="$(getprop ro.vendor.qti.soc_name)"
+        setprop ro.boot.product.vendor.sku "${vendor_sku:-ukee}" ||
+            log_message w "could not set the vendor audio SKU"
+    fi
+    log_message i "vendor sku=$(getprop ro.boot.product.vendor.sku)"
+
     is_mounted /vendor/etc/audio ||
         mount -o bind "${audio_config_stage}" /vendor/etc/audio ||
         fail "could not expose the stock audio configuration"
@@ -432,7 +443,7 @@ step_expose_audio_config() {
 
     mkdir -p /data/vendor/audio/acdbdata/delta /data/vendor/audio_dsp
     chmod 0777 /data/vendor/audio 2>/dev/null
-    chown audio audio /data/vendor/audio 2>/dev/null
+    chown audio:audio /data/vendor/audio 2>/dev/null
 }
 
 step_stage_amp_firmware() {
@@ -606,7 +617,7 @@ step_wait_for_card() {
     fi
 
     log_message i "card up"
-    chown media audio /sys/kernel/snd_card/card_state 2>/dev/null
+    chown media:audio /sys/kernel/snd_card/card_state 2>/dev/null
 }
 
 start_agm_fallback() {
