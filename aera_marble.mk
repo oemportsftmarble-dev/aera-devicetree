@@ -102,7 +102,7 @@ AERA_FL_PATH1 := /tmp/flashlight
 AERA_BLOCK_OPERATIONS_AFTER_ROM_FLASH := 1
 
 # Only ship root modules for 5.10 GKI
-AERA_ROOT_MODULE_KERNELS := 5.10
+#AERA_ROOT_MODULE_KERNELS := 5.10
 
 # Non-init_boot device: patch boot ramdisk directly for KernelSU / Magisk
 AERA_ROOT_PATCH_BOOT_IMAGE := 1
