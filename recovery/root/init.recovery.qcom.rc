@@ -38,7 +38,6 @@ service aera-graphics-allocator /vendor/bin/hw/vendor.qti.hardware.display.alloc
     user root
     group root graphics
     capabilities SYS_NICE
-    disabled
     oneshot
 
 on init
@@ -69,7 +68,6 @@ on boot
 
     # UFS power saving & throughput tuning (1d84000.ufshc)
     write /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 1
-    write /sys/devices/platform/soc/1d84000.ufshc/hibern8_on_idle_enable 1
     write /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 5000
 
     # Block I/O scheduler & read-ahead tuning for UFS LUNs
