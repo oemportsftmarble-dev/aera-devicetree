@@ -27,10 +27,10 @@ on property:sys.aera.wlan.up=1
     write /sys/module/firmware_class/parameters/path /firmware/image
 
     write /sys/kernel/cnss/fs_ready 1
+    # aera_wlan_enable.sh waits for wlan0, starts wpa_supplicant and resets
+    # sys.aera.wlan.up. Waiting here instead would block init (and the
+    # property service) for up to 30 seconds.
     start aera-wlan-service
-    wait /sys/class/net/wlan0 30
-    start wpa_supplicant
-    setprop sys.aera.wlan.up 0
 
 service wpa_supplicant /system/bin/wpa_supplicant -Dnl80211 -iwlan0 -dd -O/tmp/recovery/sockets -c/vendor/etc/wifi/wpa_supplicant.conf
     disabled

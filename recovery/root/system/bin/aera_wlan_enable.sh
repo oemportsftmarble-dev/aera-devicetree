@@ -13,3 +13,19 @@ fi
 
 kmsg "asserting /dev/wlan ON"
 echo ON > /dev/wlan
+
+# Wait up to 30 seconds for the host driver to register wlan0. This runs here
+# rather than as an init "wait" so init is never blocked.
+tries=0
+while [ ! -e /sys/class/net/wlan0 ] && [ "$tries" -lt 300 ]; do
+    tries=$((tries + 1))
+    sleep 0.1
+done
+
+if [ -e /sys/class/net/wlan0 ]; then
+    kmsg "wlan0 up, starting wpa_supplicant"
+else
+    kmsg "wlan0 did not appear after 30s, starting wpa_supplicant anyway"
+fi
+setprop ctl.start wpa_supplicant
+setprop sys.aera.wlan.up 0
