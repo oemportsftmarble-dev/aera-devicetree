@@ -250,15 +250,34 @@ struct PalMediaConfig {
   PalChannelInfo channel_info;
 };
 
-struct PalStreamAttributes {
+// Older PAL builds, such as the one in the marble HyperOS vendor, predate
+// haptics_type and is_bit_perfect. Their stream info union is 8 bytes shorter,
+// so in_media_config starts at 56 instead of 64.
+struct LegacyPalStreamInfo {
+  int64_t version;
+  int64_t size;
+  int64_t duration_us;
+  bool has_video;
+  bool is_streaming;
+  int32_t loopback_type;
+  int32_t tx_proxy_type;
+  int32_t rx_proxy_type;
+};
+
+template <typename Info>
+struct BasicPalStreamAttributes {
   int32_t type;
-  PalStreamInfoUnion info;
+  Info info;
   int32_t flags;
   int32_t direction;
   PalMediaConfig input;
   PalMediaConfig output;
   char* address;
 };
+
+using PalStreamAttributes = BasicPalStreamAttributes<PalStreamInfoUnion>;
+using LegacyPalStreamAttributes =
+    BasicPalStreamAttributes<LegacyPalStreamInfo>;
 
 struct PalDevice {
   int32_t id;
@@ -291,13 +310,16 @@ struct PalBuffer {
 
 static_assert(sizeof(PalStreamAttributes) == 232);
 static_assert(offsetof(PalStreamAttributes, input) == 64);
+static_assert(sizeof(LegacyPalStreamAttributes) == 224);
+static_assert(offsetof(LegacyPalStreamAttributes, input) == 56);
+static_assert(offsetof(LegacyPalStreamAttributes, output) == 136);
 static_assert(sizeof(PalDevice) == 476);
 static_assert(sizeof(PalBuffer) == 80);
 
 struct PalApi {
   using Init = int32_t (*)();
   using Deinit = void (*)();
-  using StreamOpen = int32_t (*)(PalStreamAttributes*, uint32_t, PalDevice*,
+  using StreamOpen = int32_t (*)(void*, uint32_t, PalDevice*,
                                   uint32_t, void*, void*, uint64_t,
                                   PalStreamHandle**);
   using StreamOperation = int32_t (*)(PalStreamHandle*);
@@ -350,6 +372,31 @@ void SetPalPcmConfig(PalMediaConfig* config) {
   config->channel_info.channels = kChannels;
   config->channel_info.channel_map[0] = 1;
   config->channel_info.channel_map[1] = 2;
+}
+
+// PAL_DEVICE_OUT_SPEAKER. The marble vendor PAL numbers devices from
+// PAL_DEVICE_OUT_MIN = 0 and PAL_DEVICE_NONE = 1, so 2 is the earpiece.
+constexpr int32_t kPalSpeaker = 3;
+
+// PAL rejects a layout that does not match its own: the media configs land
+// on the wrong fields and fail its sample rate, bit width and channel checks.
+template <typename Attributes>
+bool OpenSpeakerStream(PalApi& api, PalStreamHandle** stream) {
+  Attributes attributes{};
+  PalDevice speaker{};
+  attributes.type = 1;
+  attributes.direction = 1;
+  SetPalPcmConfig(&attributes.input);
+  SetPalPcmConfig(&attributes.output);
+  speaker.id = kPalSpeaker;
+  SetPalPcmConfig(&speaker.config);
+  *stream = nullptr;
+  if (api.stream_open(&attributes, 1, &speaker, 0, nullptr, nullptr, 0,
+                      stream) == 0 &&
+      *stream)
+    return true;
+  *stream = nullptr;
+  return false;
 }
 
 bool WriteAll(int fd, const void* data, size_t size) {
@@ -569,21 +616,10 @@ int RunPlayer(const char* fifo) {
   }
   initialized = true;
 
-  {
-    PalStreamAttributes attributes{};
-    PalDevice speaker{};
-    attributes.type = 1;
-    attributes.direction = 1;
-    SetPalPcmConfig(&attributes.input);
-    SetPalPcmConfig(&attributes.output);
-    speaker.id = 2;
-    SetPalPcmConfig(&speaker.config);
-    if (api.stream_open(&attributes, 1, &speaker, 0, nullptr, nullptr, 0,
-                        &stream) != 0 ||
-        !stream) {
-      fprintf(stderr, "aera-audio: stream open failed\n");
-      goto done;
-    }
+  if (!OpenSpeakerStream<PalStreamAttributes>(api, &stream) &&
+      !OpenSpeakerStream<LegacyPalStreamAttributes>(api, &stream)) {
+    fprintf(stderr, "aera-audio: stream open failed\n");
+    goto done;
   }
   if (api.stream_start(stream) != 0) {
     fprintf(stderr, "aera-audio: stream start failed\n");
