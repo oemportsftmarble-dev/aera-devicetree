@@ -463,6 +463,31 @@ step_stage_amp_firmware() {
     log_message i "amp firmware: ${staged} files in /vendor/firmware"
 }
 
+# The HAL reads the factory speaker calibration (aw_calr.bin) from
+# /mnt/vendor/persist/audio. Recovery covers /mnt/vendor/persist with a
+# tmpfs, so without this the amps run uncalibrated and loud audio breaks up.
+# Expose the persist copy read-only, so nothing here can change it.
+step_expose_speaker_calibration() {
+    set_stage expose-speaker-calibration
+    target=/mnt/vendor/persist/audio
+    if [ -f "${target}/aw_calr.bin" ]; then
+        log_message i "speaker calibration already exposed"
+        return 0
+    fi
+    cal_source=/persist/audio
+    if ! [ -f "${cal_source}/aw_calr.bin" ]; then
+        log_message w "no ${cal_source}/aw_calr.bin; speaker calibration missing"
+        return 0
+    fi
+    mkdir -p "${target}"
+    if mount -o bind "${cal_source}" "${target}" &&
+        mount -o remount,bind,ro "${target}"; then
+        log_message i "speaker calibration exposed from ${cal_source}"
+    else
+        log_message w "could not expose speaker calibration"
+    fi
+}
+
 step_load_modules() {
     set_stage load-audio-modules
     audio_module_list="${audio_modules}"
@@ -670,6 +695,7 @@ main() {
     step_expose_firmware
     step_expose_audio_config
     step_stage_amp_firmware
+    step_expose_speaker_calibration
 
     step_load_modules
     step_start_dsp_services
