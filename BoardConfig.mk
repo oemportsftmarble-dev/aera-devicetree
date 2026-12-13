@@ -206,7 +206,10 @@ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/strace
 AERA_ENABLE_WLAN := 1
 AERA_WLAN_AP := 1
 
-AERA_LOAD_VENDOR_MODULES := "adsp_loader_dlkm.ko rproc_qcom_common.ko q6_dlkm.ko qcom_q6v5.ko qcom_q6v5_pas.ko qcom_esoc.ko qcom_sysmon.ko qcom_glink.ko qcom_glink_smem.ko qcom_smd.ko pdr_interface.ko qmi_helpers.ko q6_notifier_dlkm.ko frpc-adsprpc.ko goodix_core.ko goodix_fod.ko goodix_health.ko goodix_3626.ko focaltech_fts.ko focaltech_touch.ko fts_touch_spi.ko aw882xx_dlkm.ko tfa98xx_dlkm.ko xiaomi_touch.ko qti_battery_charger.ko qti_battery_charger_main.ko qcom-hv-haptics.ko swr_haptics_dlkm.ko leds-qpnp-vibrator-ldo.ko hwmon.ko leds-qti-flash.ko leds-qti-tri-led.ko rfkill.ko cfg80211.ko mac80211.ko gsim.ko rmnet_mem.ko ipam.ko rmnet_ctl.ko ipanetm.ko rmnet_core.ko cnss_prealloc.ko cnss_utils.ko mi_cnss_statistic.ko cnss_plat_ipc_qmi_svc.ko cnss_nl.ko wlan_firmware_service.ko cnss2.ko qca_cld3_qca6490.ko qca_cld3_wlan.ko msm_kgsl.ko"
+# ipa_clientsm registers the IPA clients and tells ipam they are in place.
+# Until then ipam does not register its API with ipa_fmwk and rmnet_ipa0 is
+# never created. Stock loads rndisipam and ipa_clientsm right after ipanetm.
+AERA_LOAD_VENDOR_MODULES := "adsp_loader_dlkm.ko rproc_qcom_common.ko q6_dlkm.ko qcom_q6v5.ko qcom_q6v5_pas.ko qcom_esoc.ko qcom_sysmon.ko qcom_glink.ko qcom_glink_smem.ko qcom_smd.ko pdr_interface.ko qmi_helpers.ko q6_notifier_dlkm.ko frpc-adsprpc.ko goodix_core.ko goodix_fod.ko goodix_health.ko goodix_3626.ko focaltech_fts.ko focaltech_touch.ko fts_touch_spi.ko aw882xx_dlkm.ko tfa98xx_dlkm.ko xiaomi_touch.ko qti_battery_charger.ko qti_battery_charger_main.ko qcom-hv-haptics.ko swr_haptics_dlkm.ko leds-qpnp-vibrator-ldo.ko hwmon.ko leds-qti-flash.ko leds-qti-tri-led.ko rfkill.ko cfg80211.ko mac80211.ko gsim.ko rmnet_mem.ko ipam.ko rmnet_ctl.ko ipanetm.ko rndisipam.ko ipa_clientsm.ko rmnet_core.ko cnss_prealloc.ko cnss_utils.ko mi_cnss_statistic.ko cnss_plat_ipc_qmi_svc.ko cnss_nl.ko wlan_firmware_service.ko cnss2.ko qca_cld3_qca6490.ko qca_cld3_wlan.ko msm_kgsl.ko"
 AERA_LOAD_VENDOR_MODULES_EXCLUDE_GKI := true
 
 AERA_CUSTOM_CPU_TEMP_PATH := "/sys/devices/virtual/thermal/thermal_zone34/temp"

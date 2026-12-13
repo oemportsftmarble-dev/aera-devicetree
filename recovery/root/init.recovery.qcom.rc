@@ -50,10 +50,9 @@ on fs
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
     # ipam requests ipa_fws from /firmware/image while it probes in the AERA
-    # module pass. Without the firmware the IPA probe fails and is retried
-    # later, and the retried instance never registers its API with ipa_fmwk:
-    # rmnet_ipa0 is then missing and IPA ioctls fail. Mount it before the
-    # module pass. It is unmounted once twrp.modules.loaded=true.
+    # module pass. Without the firmware the IPA probe fails and IPA never
+    # reaches its ready state. Mount it before the module pass. It is
+    # unmounted once twrp.modules.loaded=true.
     mkdir /firmware 0755
     mount vfat /dev/block/bootdevice/by-name/modem${ro.boot.slot_suffix} /firmware ro
     chmod 0660 /dev/qseecom
