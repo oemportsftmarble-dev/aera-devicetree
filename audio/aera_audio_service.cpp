@@ -6,6 +6,7 @@
 #include <dlfcn.h>
 #include <hardware/hardware.h>
 #include <hidl/HidlTransportSupport.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -29,6 +30,25 @@ void Log(int priority, const char* message) {
   std::fprintf(stderr, "%s\n", message);
 }
 
+// The vendor PAL server dups the buffer fd of every pal_stream_write and
+// keeps the dups until the stream closes. A browser stream writes 25 times a
+// second, so the default 1024 fd limit ran out after about 40 s: the next
+// write failed, the player aborted and browser audio, and the game, stopped.
+// Raise the limit to the kernel maximum, which lasts for hours of one stream.
+void RaiseFileLimit() {
+  rlim_t limit = 1 << 20;
+  if (FILE* nr_open = std::fopen("/proc/sys/fs/nr_open", "re")) {
+    unsigned long long value = 0;
+    if (std::fscanf(nr_open, "%llu", &value) == 1 && value > 0) limit = value;
+    std::fclose(nr_open);
+  }
+  const rlimit wanted{limit, limit};
+  if (setrlimit(RLIMIT_NOFILE, &wanted) != 0)
+    __android_log_print(ANDROID_LOG_WARN, kTag,
+                        "fd limit not raised to %llu",
+                        static_cast<unsigned long long>(limit));
+}
+
 }
 
 int main(int, char**) {
@@ -48,6 +68,7 @@ int main(int, char**) {
     return 66;
   }
 
+  RaiseFileLimit();
   android::hardware::configureRpcThreadpool(8, true);
 
   void* library = dlopen(primary_hal, RTLD_NOW | RTLD_GLOBAL);
