@@ -308,6 +308,12 @@ struct PalBuffer {
   uint64_t frame_index;
 };
 
+struct PalBufferConfig {
+  size_t buf_count;
+  size_t buf_size;
+  size_t max_metadata_size;
+};
+
 static_assert(sizeof(PalStreamAttributes) == 232);
 static_assert(offsetof(PalStreamAttributes, input) == 64);
 static_assert(sizeof(LegacyPalStreamAttributes) == 224);
@@ -324,6 +330,8 @@ struct PalApi {
                                   PalStreamHandle**);
   using StreamOperation = int32_t (*)(PalStreamHandle*);
   using StreamWrite = ssize_t (*)(PalStreamHandle*, PalBuffer*);
+  using StreamSetBufferSize = int32_t (*)(PalStreamHandle*, PalBufferConfig*,
+                                          PalBufferConfig*);
 
   void* library = nullptr;
   Init init = nullptr;
@@ -333,6 +341,7 @@ struct PalApi {
   StreamOperation stream_start = nullptr;
   StreamOperation stream_stop = nullptr;
   StreamWrite stream_write = nullptr;
+  StreamSetBufferSize stream_set_buffer_size = nullptr;
 
   ~PalApi() {
     if (library) dlclose(library);
@@ -361,7 +370,8 @@ struct PalApi {
            LoadSymbol("pal_stream_close", &stream_close) &&
            LoadSymbol("pal_stream_start", &stream_start) &&
            LoadSymbol("pal_stream_stop", &stream_stop) &&
-           LoadSymbol("pal_stream_write", &stream_write);
+           LoadSymbol("pal_stream_write", &stream_write) &&
+           LoadSymbol("pal_stream_set_buffer_size", &stream_set_buffer_size);
   }
 };
 
@@ -378,13 +388,22 @@ void SetPalPcmConfig(PalMediaConfig* config) {
 // PAL_DEVICE_OUT_MIN = 0 and PAL_DEVICE_NONE = 1, so 2 is the earpiece.
 constexpr int32_t kPalSpeaker = 3;
 
+// Browser and media audio arrives in bursts. A low-latency stream holds only
+// a few milliseconds and underruns on any late burst, so play through a deep
+// buffer stream with the period layout the stock HAL uses for music.
+constexpr int32_t kPalStreamLowLatency = 1;
+constexpr int32_t kPalStreamDeepBuffer = 2;
+constexpr size_t kFrameBytes = kChannels * (kBits / 8);
+constexpr size_t kPeriodBytes = (kRate / 25) * kFrameBytes;  // 40 ms
+constexpr size_t kPeriodCount = 4;
+
 // PAL rejects a layout that does not match its own: the media configs land
 // on the wrong fields and fail its sample rate, bit width and channel checks.
 template <typename Attributes>
-bool OpenSpeakerStream(PalApi& api, PalStreamHandle** stream) {
+bool OpenSpeakerStream(PalApi& api, int32_t type, PalStreamHandle** stream) {
   Attributes attributes{};
   PalDevice speaker{};
-  attributes.type = 1;
+  attributes.type = type;
   attributes.direction = 1;
   SetPalPcmConfig(&attributes.input);
   SetPalPcmConfig(&attributes.output);
@@ -616,10 +635,19 @@ int RunPlayer(const char* fifo) {
   }
   initialized = true;
 
-  if (!OpenSpeakerStream<PalStreamAttributes>(api, &stream) &&
-      !OpenSpeakerStream<LegacyPalStreamAttributes>(api, &stream)) {
+  for (const int32_t type : {kPalStreamDeepBuffer, kPalStreamLowLatency}) {
+    if (OpenSpeakerStream<PalStreamAttributes>(api, type, &stream) ||
+        OpenSpeakerStream<LegacyPalStreamAttributes>(api, type, &stream))
+      break;
+  }
+  if (!stream) {
     fprintf(stderr, "aera-audio: stream open failed\n");
     goto done;
+  }
+  {
+    PalBufferConfig output{kPeriodCount, kPeriodBytes, 0};
+    if (api.stream_set_buffer_size(stream, nullptr, &output) != 0)
+      fprintf(stderr, "aera-audio: stream buffer size not applied\n");
   }
   if (api.stream_start(stream) != 0) {
     fprintf(stderr, "aera-audio: stream start failed\n");
@@ -628,36 +656,45 @@ int RunPlayer(const char* fifo) {
   started = true;
 
   {
-    std::array<uint8_t, 8195> buffer{};
-    size_t carry = 0;
+    // PAL is fed whole periods. The FIFO hands over whatever the bridge has
+    // written so far, so collect a period before each write, and pad the
+    // final one with silence.
+    std::array<uint8_t, kPeriodBytes> period{};
+    size_t filled = 0;
+    bool end = false;
     result = 0;
-    while (!g_stop) {
+    while (!g_stop && !end) {
       const ssize_t count =
-          read(input, buffer.data() + carry, buffer.size() - carry);
+          read(input, period.data() + filled, period.size() - filled);
       if (count < 0 && errno == EINTR) continue;
-      if (count == 0) break;
       if (count < 0) {
         result = 74;
         break;
       }
-      const size_t total = carry + static_cast<size_t>(count);
-      const size_t aligned = total & ~static_cast<size_t>(3);
+      if (count == 0) {
+        end = true;
+        if (!filled) break;
+        memset(period.data() + filled, 0, period.size() - filled);
+        filled = period.size();
+      } else {
+        filled += static_cast<size_t>(count);
+      }
+      if (filled < period.size()) continue;
       size_t written = 0;
-      while (written < aligned) {
+      while (written < period.size()) {
         PalBuffer buffer_info{};
-        buffer_info.data = buffer.data() + written;
-        buffer_info.size = aligned - written;
+        buffer_info.data = period.data() + written;
+        buffer_info.size = period.size() - written;
         const ssize_t bytes = api.stream_write(stream, &buffer_info);
         if (bytes <= 0) break;
         written += static_cast<size_t>(bytes);
       }
-      if (written != aligned) {
+      if (written != period.size()) {
         fprintf(stderr, "aera-audio: stream write failed\n");
         result = 74;
         break;
       }
-      carry = total - aligned;
-      if (carry) memmove(buffer.data(), buffer.data() + aligned, carry);
+      filled = 0;
     }
   }
 
