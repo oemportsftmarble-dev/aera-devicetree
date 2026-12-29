@@ -1,6 +1,6 @@
 #!/system/bin/sh
 
-# Cold boot wifi fix (5.10 + 6.6 AOSP/HyperOS)
+# Cold boot wifi fix
 kmsg() { echo "<6>aera-wlan: $*" > /dev/kmsg; }
 
 WLAN_PERSIST_MNT=/mnt/wlan_persist
