@@ -6,3 +6,6 @@ fbe.metadata.wrappedkey=true
 
 # FUSE passthrough
 persist.sys.fuse.passthrough.enable=true
+
+# Battery / Power
+ro.charger.enable_suspend=1

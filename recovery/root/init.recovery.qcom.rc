@@ -48,6 +48,7 @@ on fs
     export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+    symlink /dev/block/bootdevice/by-name /dev/block/by-name
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
     # ipam requests ipa_fws from /firmware/image while it probes in the AERA
     # module pass. Without the firmware the IPA probe fails and IPA never
@@ -84,13 +85,46 @@ on boot
     write /sys/block/sde/queue/read_ahead_kb 512
 
 on property:twrp.modules.loaded=true
-    wait /sys/kernel/boot_adsp/boot
-    write /sys/kernel/boot_adsp/boot 1
-    wait /sys/class/power_supply/battery
+    wait /dev/qseecom 1
+    chmod 0660 /dev/qseecom
+    chown system drmrpc /dev/qseecom
+    chmod 0660 /dev/smcinvoke
+    chown system drmrpc /dev/smcinvoke
     start vendor.qseecomd
+    wait /sys/kernel/boot_adsp/boot 2
+    write /sys/kernel/boot_adsp/boot 1
+    wait /sys/class/power_supply/battery 3
     start health-hal-2-1
     start vibratorfeature-hal-service
     umount /firmware
+
+on property:init.svc.fastbootd=running
+    stop aera-audio-bootstrap
+    stop agm-service
+    stop agm-ipc
+    stop agm-fallback
+    stop dspservice
+    stop audioadsprpcd
+    stop pd-mapper
+    stop aera-wlan-service
+    stop wpa_supplicant
+    umount /vendor/firmware_mnt
+    umount /firmware
+    umount /vendor/dsp
+    umount /mnt/vendor/persist/audio
+    umount /vendor/etc/audio
+    umount /vendor/etc/acdbdata
+    umount /vendor/etc/backend_conf.xml
+    umount /vendor/etc/card-defs.xml
+    umount /vendor/etc/usecaseKvManager.xml
+    umount /vendor/etc/seccomp_policy/vendor.qti.hardware.dsp.policy
+    umount /vendor/lib/rfsa/adsp
+    umount /system/aera-audio-vendor
+    umount /system/aera-audio-system-lib64
+    umount /mnt/aera-stock/vendor_dlkm
+    umount /mnt/aera-stock/vendor
+    umount /mnt/aera-stock/system
+    umount /mnt/aera-stock/odm
 
 on property:vendor.sys.listeners.registered=true
     start vendor.gatekeeper_default
@@ -148,7 +182,15 @@ service agm-service /system/bin/aera-audio-hal
     setenv ANDROID_ROOT /system
     setenv ANDROID_DATA /data
 
-service audio-service /system/bin/aera-audio-service
+service agm-fallback /system/bin/linker64 /vendor/bin/hw/aera-agm-service
+    class hal
+    disabled
+    user root
+    group root system audio media wakelock
+    seclabel u:r:recovery:s0
+    setenv LD_LIBRARY_PATH /vendor/aera-audio:/system/aera-audio-vendor/lib64/hw:/system/aera-audio-vendor/lib64:/system/lib64
+
+service aera-audio-bootstrap /system/bin/aera-audio-service
     class core
     disabled
     oneshot

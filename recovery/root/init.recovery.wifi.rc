@@ -25,6 +25,9 @@ on property:sys.aera.wlan.up=1
     # Point firmware_class to /firmware/image so AOSP ROMs without MIUI's
     # /apex/com.xiaomi.wifi can load bdwlan/amss/m3 firmware blobs.
     write /sys/module/firmware_class/parameters/path /firmware/image
+    # Expose modem firmware under qca6490/ so GKI 6.6 cnss2 lookups resolve cleanly.
+    symlink /firmware/image /etc/firmware/qca6490
+    symlink /firmware/image /vendor/firmware/qca6490
 
     write /sys/kernel/cnss/fs_ready 1
     # aera_wlan_enable.sh waits for wlan0, starts wpa_supplicant and resets

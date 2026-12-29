@@ -360,6 +360,8 @@ subsystem mem_buf_vm
 /sys/class/fts/touch_aoi power_set 0660 root system
 
 #ImproveTouch device
+/dev/xiaomi-touch         0660   system     system
+/dev/qcom-haptics         0660   system     system
 /dev/hbtp_input           0660   system     system
 /dev/hbtp_vm              0660   system     system
 
@@ -444,7 +446,6 @@ subsystem mem_buf_vm
 /sys/class/graphics/fb0     modes                    0664    system  graphics
 /sys/class/graphics/fb0     mode                     0664    system  graphics
 /sys/class/graphics/fb0     msm_cmd_autorefresh_en   0664    system  graphics
-*/
 
 /sys/devices/platform/soc/ae00000.qcom,mdss_mdp power/control 0664 system graphics
 

@@ -8,21 +8,38 @@ LOGMSG() {
 
 LOGMSG "---$SCRIPT_NAME start---"
 
-if [ -s /tmp/aera_backup.img ]; then
-	for slot in _a _b; do
-		if [ -e /dev/block/bootdevice/by-name/recovery${slot} ]; then
-			LOGMSG "Restoring AERA to slot ${slot}..."
-			if dd if="/tmp/aera_backup.img" of="/dev/block/bootdevice/by-name/recovery${slot}" bs=1M; then
-				sync
-			else
-				LOGMSG "Failed to flash to slot ${slot}..."
+if [ -s /tmp/aera_backup.img ] && [ -f /tmp/aera_backup.img.ok ]; then
+	magic="$(dd if=/tmp/aera_backup.img bs=8 count=1 2>/dev/null)"
+	if [ "$magic" = "ANDROID!" ]; then
+		for slot in _a _b; do
+			rec_dev=""
+			if [ -e "/dev/block/bootdevice/by-name/recovery${slot}" ]; then
+				rec_dev="/dev/block/bootdevice/by-name/recovery${slot}"
+			elif [ -e "/dev/block/by-name/recovery${slot}" ]; then
+				rec_dev="/dev/block/by-name/recovery${slot}"
 			fi
-		else
-	        LOGMSG "Recovery partition not found for slot ${slot}, skipping restore..."
-		fi
-	done
+			if [ -n "$rec_dev" ]; then
+				LOGMSG "Restoring AERA to slot ${slot}..."
+				blockdev --setrw "$rec_dev" 2>/dev/null
+				if dd if="/tmp/aera_backup.img" of="$rec_dev" bs=1M; then
+					sync
+				else
+					LOGMSG "Failed to flash to slot ${slot}..."
+				fi
+			else
+				LOGMSG "Recovery partition not found for slot ${slot}, skipping restore..."
+			fi
+		done
+	else
+		LOGMSG "AERA recovery backup header invalid; skipping restore to avoid corruption..."
+	fi
+	rm -f /tmp/aera_backup.img /tmp/aera_backup.img.ok
+elif [ -s /tmp/aera-partition-preservation/recovery.img ]; then
+	LOGMSG "AERA built-in recovery preservation active; skipping fallback restore..."
+	rm -f /tmp/aera_backup.img /tmp/aera_backup.img.ok
 else
-	LOGMSG "Unable to find the AERA recovery backup"
+	LOGMSG "No verified fallback AERA recovery backup present"
+	rm -f /tmp/aera_backup.img /tmp/aera_backup.img.ok
 fi
 
 # LOGMSG "Clearing previous DFE installation logs..."

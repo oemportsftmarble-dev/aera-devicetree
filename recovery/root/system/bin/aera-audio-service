@@ -40,7 +40,8 @@ step_validate_device() {
     [ "$(id -u)" -eq 0 ] || fail "must run as root"
 }
 
-module_dirs="/lib/modules ${vendor_dlkm_mnt}/lib/modules ${vendor_root}/lib/modules"
+kver="$(uname -r 2>/dev/null || true)"
+module_dirs="${kver:+/lib/modules/${kver} }/lib/modules ${kver:+${vendor_dlkm_mnt}/lib/modules/${kver} }${vendor_dlkm_mnt}/lib/modules ${kver:+${vendor_root}/lib/modules/${kver} }${vendor_root}/lib/modules"
 
 slot_suffix="$(getprop ro.boot.slot_suffix)"
 audio_stage=bootstrap-start
@@ -151,8 +152,17 @@ start_init_service() {
 }
 
 find_module_file() {
+    mod_under="$(echo "$1" | tr '-' '_')"
+    mod_dash="$(echo "$1" | tr '_' '-')"
     for dir in ${module_dirs}; do
-        [ -f "${dir}/$1.ko" ] && { echo "${dir}/$1.ko"; return 0; }
+        [ -d "${dir}" ] || continue
+        [ -f "${dir}/${mod_under}.ko" ] && { echo "${dir}/${mod_under}.ko"; return 0; }
+        [ -f "${dir}/${mod_dash}.ko" ] && { echo "${dir}/${mod_dash}.ko"; return 0; }
+        found="$(find "${dir}" -maxdepth 6 -type f \( -name "${mod_under}.ko" -o -name "${mod_dash}.ko" \) 2>/dev/null | head -n 1 || true)"
+        if [ -n "${found}" ] && [ -f "${found}" ]; then
+            echo "${found}"
+            return 0
+        fi
     done
     return 1
 }
@@ -319,15 +329,33 @@ step_prepare_layout() {
         "${stable_vendor}" "${stable_system_lib64}" /vendor/etc/seccomp_policy
 }
 
+cleanup_bootstrap() {
+    if is_mounted "${vendor_dlkm_mnt}"; then
+        umount "${vendor_dlkm_mnt}" 2>/dev/null || umount -l "${vendor_dlkm_mnt}" 2>/dev/null || true
+    fi
+    rm -rf "${lock_dir}" 2>/dev/null || true
+}
+
 step_take_lock() {
     attempts=0
     while ! mkdir "${lock_dir}" 2>/dev/null; do
         step_skip_if_already_running
+        if [ -f "${lock_dir}/pid" ]; then
+            holder_pid="$(cat "${lock_dir}/pid" 2>/dev/null || true)"
+            if [ -n "${holder_pid}" ] && [ ! -d "/proc/${holder_pid}" ]; then
+                rm -rf "${lock_dir}" 2>/dev/null || true
+                continue
+            fi
+        fi
         attempts=$((attempts + 1))
         [ "${attempts}" -ge "${lock_attempts}" ] && fail "another bootstrap did not finish"
         sleep 0.1
     done
-    trap 'rmdir "${lock_dir}" 2>/dev/null' EXIT
+    echo "$$" > "${lock_dir}/pid" 2>/dev/null || true
+    trap cleanup_bootstrap EXIT
+    trap 'cleanup_bootstrap; exit 129' HUP
+    trap 'cleanup_bootstrap; exit 130' INT
+    trap 'cleanup_bootstrap; exit 143' TERM
 }
 
 step_mount_images() {
@@ -383,25 +411,41 @@ step_expose_firmware() {
 step_expose_audio_config() {
     set_stage expose-audio-config
 
+    if is_mounted /vendor/etc/audio; then
+        umount /vendor/etc/audio 2>/dev/null || true
+    fi
     rm -rf "${audio_config_stage}"
     mkdir -p "${audio_config_stage}"
     cp -a "${vendor_root}/etc/audio/." "${audio_config_stage}/" ||
         fail "could not stage the stock audio configuration"
 
-    sku_dir="${audio_config_stage}/sku_ukee"
-    if [ -d "${sku_dir}" ]; then
-        for sku in ukee marble taro; do
+    sku_dir=""
+    for candidate in "${audio_config_stage}/sku_ukee" "${audio_config_stage}/sku_taro" "${audio_config_stage}/sku_waipio"; do
+        if [ -d "${candidate}" ]; then
+            sku_dir="${candidate}"
+            break
+        fi
+    done
+    if [ -n "${sku_dir}" ]; then
+        src_sku="$(basename "${sku_dir}" | sed 's/^sku_//')"
+        for sku in ukee marble taro waipio; do
+            [ "${sku}" = "${src_sku}" ] && continue
             mkdir -p "${audio_config_stage}/sku_${sku}"
-            cp -an "${sku_dir}/." "${audio_config_stage}/sku_${sku}/" 2>/dev/null
+            for entry in "${sku_dir}"/*; do
+                [ -e "${entry}" ] || continue
+                dst_entry="${audio_config_stage}/sku_${sku}/$(basename "${entry}")"
+                [ -e "${dst_entry}" ] || cp -a "${entry}" "${dst_entry}" 2>/dev/null || true
+            done
             for src in "${sku_dir}"/mixer_paths_*.xml "${sku_dir}"/resourcemanager_*.xml; do
                 [ -f "${src}" ] || continue
-                base_name="$(basename "${src}" | sed "s/_ukee_/_${sku}_/")"
-                cp -n "${src}" "${audio_config_stage}/sku_${sku}/${base_name}" 2>/dev/null
+                base_name="$(basename "${src}" | sed "s/_${src_sku}_/_${sku}_/")"
+                dst_file="${audio_config_stage}/sku_${sku}/${base_name}"
+                [ -e "${dst_file}" ] || cp "${src}" "${dst_file}" 2>/dev/null || true
             done
         done
-        log_message i "audio tables staged for ukee marble taro"
+        log_message i "audio tables staged from sku_${src_sku} for ukee marble taro waipio"
     else
-        log_message w "no sku_ukee audio tables"
+        log_message w "no sku_ukee/sku_taro/sku_waipio audio tables"
     fi
 
     # PAL reads its mixer paths and resource manager tables from
@@ -424,14 +468,26 @@ step_expose_audio_config() {
     else
         log_message w "no backend_conf.xml, smart-PA routing unknown"
     fi
-    bind_file_read_only "${vendor_root}/etc/card-defs.xml" /vendor/etc/card-defs.xml
-    bind_file_read_only "${vendor_root}/etc/usecaseKvManager.xml" \
-        /vendor/etc/usecaseKvManager.xml
+    if [ -f "${vendor_root}/etc/card-defs.xml" ]; then
+        bind_file_read_only "${vendor_root}/etc/card-defs.xml" /vendor/etc/card-defs.xml
+    else
+        log_message w "no card-defs.xml"
+    fi
+    if [ -f "${vendor_root}/etc/usecaseKvManager.xml" ]; then
+        bind_file_read_only "${vendor_root}/etc/usecaseKvManager.xml" \
+            /vendor/etc/usecaseKvManager.xml
+    else
+        log_message w "no usecaseKvManager.xml"
+    fi
     [ -d "${vendor_root}/etc/acdbdata" ] &&
         bind_read_only "${vendor_root}/etc/acdbdata" /vendor/etc/acdbdata
-    bind_file_read_only \
-        "${vendor_root}/etc/seccomp_policy/vendor.qti.hardware.dsp.policy" \
-        /vendor/etc/seccomp_policy/vendor.qti.hardware.dsp.policy
+    if [ -f "${vendor_root}/etc/seccomp_policy/vendor.qti.hardware.dsp.policy" ]; then
+        bind_file_read_only \
+            "${vendor_root}/etc/seccomp_policy/vendor.qti.hardware.dsp.policy" \
+            /vendor/etc/seccomp_policy/vendor.qti.hardware.dsp.policy
+    else
+        log_message w "no vendor.qti.hardware.dsp.policy"
+    fi
 
     rfsa_source="${odm_root}/lib/rfsa/adsp"
     [ -d "${rfsa_source}" ] || rfsa_source="${vendor_root}/lib/rfsa/adsp"
@@ -508,6 +564,16 @@ step_load_modules() {
 
     report_module_failures
     report_kernel_module_errors
+
+    # Stage aw882xx_dlkm.ko to RAM and release vendor_dlkm so AK3 installers
+    # and ROM flashes never hit EBUSY on vendor_dlkm.
+    amp_src="$(find_module_file aw882xx_dlkm 2>/dev/null)" || amp_src=""
+    if [ -n "${amp_src}" ] && [ -f "${amp_src}" ]; then
+        cp -f "${amp_src}" /tmp/aera-aw882xx_dlkm.ko 2>/dev/null || true
+    fi
+    if is_mounted "${vendor_dlkm_mnt}"; then
+        umount "${vendor_dlkm_mnt}" 2>/dev/null || umount -l "${vendor_dlkm_mnt}" 2>/dev/null || true
+    fi
 }
 
 step_stage_pd_maps() {
@@ -573,10 +639,21 @@ restart_adsp() {
     log_message i "ADSP state=$(cat "${adsp}/state" 2>/dev/null) path=${adsp}"
 
     if [ "$(cat "${adsp}/state" 2>/dev/null)" = running ]; then
-        [ -w /sys/kernel/boot_adsp/ssr ] ||
+        if [ -w /sys/kernel/boot_adsp/ssr ]; then
+            echo 1 > /sys/kernel/boot_adsp/ssr || fail "could not restart the ADSP"
+            sleep 1
+        elif [ -w "${adsp}/state" ]; then
+            echo stop > "${adsp}/state" || fail "could not stop the ADSP"
+            stop_attempts=0
+            while [ "$(cat "${adsp}/state" 2>/dev/null)" != offline ] &&
+                  [ "${stop_attempts}" -lt 50 ]; do
+                stop_attempts=$((stop_attempts + 1))
+                sleep 0.1
+            done
+            echo start > "${adsp}/state" || fail "could not start the ADSP"
+        else
             fail "the ADSP restart control is unavailable"
-        echo 1 > /sys/kernel/boot_adsp/ssr || fail "could not restart the ADSP"
-        sleep 1
+        fi
     else
         echo start > "${adsp}/state" || fail "could not boot the ADSP"
     fi
@@ -604,7 +681,11 @@ step_start_dsp_services() {
 
 step_reload_amp() {
     is_loaded aw882xx_dlkm || return 0
-    amp_module="$(find_module_file aw882xx_dlkm)" || return 0
+    if [ -f /tmp/aera-aw882xx_dlkm.ko ]; then
+        amp_module=/tmp/aera-aw882xx_dlkm.ko
+    else
+        amp_module="$(find_module_file aw882xx_dlkm)" || return 0
+    fi
 
     rmmod aw882xx_dlkm 2>/dev/null
     if insmod "${amp_module}" 2>/tmp/aera-amp-insmod.log; then
@@ -612,6 +693,7 @@ step_reload_amp() {
     else
         log_message w "aw882xx_dlkm reload failed: $(tr '\n' ' ' < /tmp/aera-amp-insmod.log)"
     fi
+    rm -f /tmp/aera-aw882xx_dlkm.ko
 }
 
 wait_for_card() {
@@ -648,22 +730,15 @@ step_wait_for_card() {
 start_agm_fallback() {
     fallback=/vendor/bin/hw/aera-agm-service
     if [ -x "${fallback}" ]; then
-        log_message w "agm-ipc down, starting ${fallback}"
-        (
-            LD_LIBRARY_PATH=/vendor/aera-audio:/system/aera-audio-vendor/lib64/hw:/system/aera-audio-vendor/lib64:/system/lib64
-            export LD_LIBRARY_PATH
-            exec /system/bin/linker64 "${fallback}"
-        ) >/tmp/aera-agm-fallback.log 2>&1 &
-        sleep 1
+        log_message w "agm-ipc down, starting init service agm-fallback"
+        start_init_service agm-fallback optional
     fi
 
-    if prog_running aera-agm-service; then
+    if [ "$(getprop init.svc.agm-fallback)" = running ] || prog_running aera-agm-service; then
         log_message i "agm-ipc up, tree fallback"
         return 0
     fi
     log_message e "agm-ipc down, PAL clients will fail"
-    [ -s /tmp/aera-agm-fallback.log ] &&
-        log_message e "agm fallback: $(tr '\n' ' ' < /tmp/aera-agm-fallback.log)"
     return 1
 }
 

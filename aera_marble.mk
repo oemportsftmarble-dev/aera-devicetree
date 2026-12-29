@@ -41,6 +41,7 @@ AERA_OPTIONS_LIST_NUM := 11
 
 # A/B with recovery partition
 AERA_AB_DEVICE_WITH_RECOVERY_PARTITION := 1
+AERA_RECOVERY_AB_FULL_REFLASH_RAMDISK := 1
 
 # ----- data format stuff -----
 # ensure that /sdcard is bind-unmounted before f2fs data repair or format
@@ -79,9 +80,6 @@ AERA_USE_DMCTL := 1
 # resize it, but dmctl is still used for the /data format path above.
 AERA_FORCE_PREBUILT_KERNEL := 1
 
-# Set this to 1 if your device uses aidl (as opposed to hidl) to handle boot control, particularly changing slots
-AERA_USE_AIDL_BOOT_CONTROL := 1
-
 # Set this to 1 to disable automatic rebooting after openrecoveryscript finishes
 AERA_DISABLE_ORS_AUTO_REBOOT := 1
 
@@ -98,11 +96,8 @@ AERA_FORCE_CASEFOLDING := 1
 AERA_FLASHLIGHT_ENABLE := 1
 AERA_FL_PATH1 := /tmp/flashlight
 
-# Set to 1 to block operations after flashing a ROM i.e. formatting data, flashing other zips etc.
-AERA_BLOCK_OPERATIONS_AFTER_ROM_FLASH := 1
-
-# Only ship root modules for 5.10 GKI
-#AERA_ROOT_MODULE_KERNELS := 5.10
+# Upstream AERA only ships root-provider modules for 6.1+ (5.10 uses custom/manual boot patching).
+AERA_ROOT_MODULE_KERNELS := 6.6
 
 # Non-init_boot device: patch boot ramdisk directly for KernelSU / Magisk
 AERA_ROOT_PATCH_BOOT_IMAGE := 1
