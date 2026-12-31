@@ -63,7 +63,6 @@ if [ "$1" = "$FDEVICE" ] || [ "$AERA_BUILD_DEVICE" = "$FDEVICE" ]; then
 	export AERA_USE_FSCK_EROFS_BINARY=1
 	export AERA_USE_PATCHELF_BINARY=1
 	export AERA_USE_UPDATED_MAGISKBOOT=1
-	export AERA_REPLACE_TOOLBOX_GETPROP=1
 	export AERA_DELETE_AROMAFM=1
 	export AERA_REMOVE_AAPT=1
 	export AERA_USE_BUSYBOX_BINARY=1
@@ -79,7 +78,6 @@ if [ "$1" = "$FDEVICE" ] || [ "$AERA_BUILD_DEVICE" = "$FDEVICE" ]; then
 	# Mobile data (Qualcomm QMI/RMNET provider in mobile_data/)
 	export AERA_ENABLE_MOBILE_DATA=1
 	export AERA_SETTINGS_ROOT_DIRECTORY="/persist"
-	export AERA_MISCELLANEOUS_ROOT_DIRECTORY="/sdcard"
 	# AERA begins at R1.0; do not append legacy variant or patch suffixes.
 	unset AERA_VARIANT
 	unset AERA_MAINTAINER_PATCH_VERSION

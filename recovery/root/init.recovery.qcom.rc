@@ -48,7 +48,6 @@ on fs
     export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
-    symlink /dev/block/bootdevice/by-name /dev/block/by-name
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
     # ipam requests ipa_fws from /firmware/image while it probes in the AERA
     # module pass. Without the firmware the IPA probe fails and IPA never
@@ -85,15 +84,15 @@ on boot
     write /sys/block/sde/queue/read_ahead_kb 512
 
 on property:twrp.modules.loaded=true
+    wait /sys/kernel/boot_adsp/boot 2
+    write /sys/kernel/boot_adsp/boot 1
+    wait /sys/class/power_supply/battery 3
     wait /dev/qseecom 1
     chmod 0660 /dev/qseecom
     chown system drmrpc /dev/qseecom
     chmod 0660 /dev/smcinvoke
     chown system drmrpc /dev/smcinvoke
     start vendor.qseecomd
-    wait /sys/kernel/boot_adsp/boot 2
-    write /sys/kernel/boot_adsp/boot 1
-    wait /sys/class/power_supply/battery 3
     start health-hal-2-1
     start vibratorfeature-hal-service
     umount /firmware
